@@ -21,9 +21,12 @@ EXT_DIR="$HOME/.local/share/gnome-shell/extensions/window-sizer@wwade"
 install -D -m644 "$SCRIPT_DIR/extension/extension.js" "$EXT_DIR/extension.js"
 install -D -m644 "$SCRIPT_DIR/extension/metadata.json" "$EXT_DIR/metadata.json"
 
-# Enable the extension
+# Flap / enable the extension
+echo "Disabling GNOME Shell extension... (force reload)"
+gnome-extensions disable window-sizer@wwade || true
+
 echo "Enabling GNOME Shell extension..."
-gnome-extensions enable window-sizer@wwade 2>/dev/null || echo "Extension will be available after logout/login"
+gnome-extensions enable window-sizer@wwade || echo "Extension will be available after logout/login"
 
 # Install desktop launcher
 echo "Installing desktop launcher..."
@@ -41,7 +44,7 @@ Terminal=false
 Categories=Utility;
 StartupNotify=true
 EOF
-update-desktop-database ~/.local/share/applications/ 2>/dev/null || true
+update-desktop-database ~/.local/share/applications/  || true
 
 echo ""
 echo "✓ Installation complete!"
