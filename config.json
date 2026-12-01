@@ -16,22 +16,22 @@
   },
   "resolutions": {
     "1920x1080": {
-      "chrome": {"width": 1920, "align": "left"},
-      "googleChat": {"width": 1920, "align": "left"},
-      "terminal": {"width": 1920, "align": "left"},
-      "emacs": {"width": 1920, "align": "left"}
+      "chrome": {"widthPercent": 1.0, "align": "left"},
+      "googleChat": {"widthPercent": 1.0, "align": "left"},
+      "terminal": {"widthPercent": 1.0, "align": "left"},
+      "emacs": {"widthPercent": 1.0, "align": "left"}
     },
     "1920x1200": {
-      "chrome": {"width": 1920, "align": "left"},
-      "googleChat": {"width": 1920, "align": "left"},
-      "terminal": {"width": 1920, "align": "left"},
-      "emacs": {"width": 1920, "align": "left"}
+      "chrome": {"widthPercent": 1.0, "align": "left"},
+      "googleChat": {"widthPercent": 1.0, "align": "left"},
+      "terminal": {"widthPercent": 1.0, "align": "left"},
+      "emacs": {"widthPercent": 1.0, "align": "left"}
     },
     "2048x1152": {
-      "chrome": {"width": 2048, "align": "left"},
-      "googleChat": {"width": 2048, "align": "left"},
-      "terminal": {"width": 2048, "align": "left"},
-      "emacs": {"width": 2048, "align": "left"}
+      "chrome": {"widthPercent": 1.0, "align": "left"},
+      "googleChat": {"widthPercent": 1.0, "align": "left"},
+      "terminal": {"widthPercent": 1.0, "align": "left"},
+      "emacs": {"widthPercent": 1.0, "align": "left"}
     },
     "3840x2160": {
       "chrome": {"widthPercent": 0.70, "align": "center"},

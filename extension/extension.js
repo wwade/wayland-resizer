@@ -71,6 +71,88 @@ function classifyWindow(win, classifiers) {
     return null;
 }
 
+const pendingTimeouts = [];
+
+function runSoon(callback, delayMs = 100) {
+    const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+        const idx = pendingTimeouts.indexOf(id);
+        if (idx !== -1)
+            pendingTimeouts.splice(idx, 1);
+        try {
+            callback();
+        } catch (e) {
+            log(`Error in deferred window placement: ${e}`);
+        }
+        return GLib.SOURCE_REMOVE;
+    });
+    pendingTimeouts.push(id);
+}
+
+function clearPendingTimeouts() {
+    for (const id of pendingTimeouts)
+        GLib.source_remove(id);
+    pendingTimeouts.length = 0;
+}
+
+function isMaximized(win) {
+    return !!win.get_maximized();
+}
+
+function logFrame(win, label) {
+    const rect = win.get_frame_rect();
+    log(`${label}: frame ${rect.width}x${rect.height} at (${rect.x},${rect.y}) on monitor ${win.get_monitor()}`);
+}
+
+// Wayland clients (especially Chrome) often ignore an immediate move after
+// unmaximize, and a full-work-area move_resize_frame at a monitor seam can
+// leave the window on the wrong display. Maximize when filling the work
+// area; otherwise unmaximize, wait, then move onto the target monitor.
+function placeWindow(win, monitorIndex, x, y, width, height, workArea) {
+    const fillsWorkArea = width >= workArea.width && height >= workArea.height;
+
+    const maximizeOnMonitor = () => {
+        win.move_to_monitor(monitorIndex);
+        // Place into the work area first so maximize cannot keep a
+        // Wayland window parked on a neighboring monitor's seam.
+        if (!isMaximized(win)) {
+            win.move_resize_frame(true, workArea.x, workArea.y, workArea.width, workArea.height);
+        }
+        win.maximize(Meta.MaximizeFlags.BOTH);
+        logFrame(win, `Maximized on monitor ${monitorIndex}`);
+    };
+
+    const resizeOnMonitor = () => {
+        win.move_to_monitor(monitorIndex);
+        win.move_resize_frame(true, x, y, width, height);
+        logFrame(win, `Resized on monitor ${monitorIndex} (requested ${width}x${height} at (${x},${y}))`);
+    };
+
+    if (fillsWorkArea) {
+        log(`Target fills work area ${workArea.width}x${workArea.height} at (${workArea.x},${workArea.y}); maximizing`);
+        if (isMaximized(win) && win.get_monitor() === monitorIndex) {
+            maximizeOnMonitor();
+            return;
+        }
+        if (isMaximized(win)) {
+            log(`Unmaximizing before moving to monitor ${monitorIndex}`);
+            win.unmaximize(Meta.MaximizeFlags.BOTH);
+            runSoon(maximizeOnMonitor);
+            return;
+        }
+        maximizeOnMonitor();
+        return;
+    }
+
+    if (isMaximized(win)) {
+        log(`Unmaximizing before resize`);
+        win.unmaximize(Meta.MaximizeFlags.BOTH);
+        runSoon(resizeOnMonitor);
+        return;
+    }
+
+    resizeOnMonitor();
+}
+
 function resizeWindows(allWorkspaces) {
     const display = global.display;
     const workspace = global.workspace_manager.get_active_workspace();
@@ -137,8 +219,10 @@ function resizeWindows(allWorkspaces) {
         const typeConfig = config[windowType];
         log(`Applying config: ${JSON.stringify(typeConfig)}`);
         const workArea = win.get_work_area_for_monitor(monitorIndex);
+        log(`Work area for monitor ${monitorIndex}: ${workArea.width}x${workArea.height} at (${workArea.x},${workArea.y})`);
 
-        // Calculate width
+        // Calculate width, clamped to the work area so a fixed pixel width
+        // cannot push the window onto a neighboring monitor.
         let width;
         if (typeConfig.widthPercent) {
             width = Math.floor(workArea.width * typeConfig.widthPercent);
@@ -146,6 +230,10 @@ function resizeWindows(allWorkspaces) {
         } else {
             width = typeConfig.width || workArea.width;
             log(`Width calculation for ${windowType}: fixed width=${typeConfig.width || 'not set (using workArea.width)'}, result=${width}`);
+        }
+        if (width > workArea.width) {
+            log(`Clamping width from ${width} to work area width ${workArea.width}`);
+            width = workArea.width;
         }
 
         const height = workArea.height;
@@ -166,16 +254,8 @@ function resizeWindows(allWorkspaces) {
         }
         const y = workArea.y;
 
-        // Unmaximize if needed
-        if (win.get_maximized()) {
-            log(`Unmaximizing ${windowType} (${win.get_wm_class()}) before resize`);
-            win.unmaximize(Meta.MaximizeFlags.BOTH);
-        }
+        placeWindow(win, monitorIndex, x, y, width, height, workArea);
 
-        // Move and resize
-        win.move_resize_frame(false, x, y, width, height);
-
-        log(`Successfully resized ${windowType} (${wmClass}) to ${width}x${height} at (${x},${y}) on monitor ${monitorIndex} (${resolution})`);
         log(`--- Finished processing window ---`);
         processed++;
         monitorsProcessed.add(resolution);
@@ -256,6 +336,7 @@ export default class WindowSizerExtension {
 
     disable() {
         log('Window Sizer extension disabled');
+        clearPendingTimeouts();
 
         if (this._dbusRegistration) {
             Gio.DBus.session.unregister_object(this._dbusRegistration);
